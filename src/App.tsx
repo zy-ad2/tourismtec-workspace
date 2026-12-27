@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   Clock3,
+  MessageCircle,
   ImagePlus,
   LayoutDashboard,
   Plus,
@@ -27,6 +28,13 @@ type Task = {
   workspace: string;
   image_url?: string;
   created_at?: string;
+};
+
+type ChatMessage = {
+  id: string;
+  sender: string;
+  message: string;
+  created_at: string;
 };
 
 const ACCESS_PIN = "208198";
@@ -55,6 +63,9 @@ export default function App() {
   const [workspace, setWorkspace] = useState("مساحة توريزم تيك");
   const [online, setOnline] = useState(true);
   const [toast, setToast] = useState("");
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessage, setChatMessage] = useState("");
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [draft, setDraft] = useState({
@@ -104,6 +115,42 @@ export default function App() {
       if (channel) supabase.removeChannel(channel);
     };
   }, []);
+
+  useEffect(() => {
+    const loadMessages = async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: true })
+        .limit(200);
+      if (!error && data) setChatMessages(data as ChatMessage[]);
+    };
+    loadMessages();
+    const channel = supabase
+      .channel("messages-live")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
+        setChatMessages((current) => [...current, payload.new as ChatMessage]);
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const sendChatMessage = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = chatMessage.trim();
+    if (!text) return;
+    const message: ChatMessage = {
+      id: crypto.randomUUID(),
+      sender: name,
+      message: text,
+      created_at: new Date().toISOString(),
+    };
+    setChatMessages((current) => [...current, message]);
+    setChatMessage("");
+    await supabase.from("messages").insert(message);
+  };
 
   const unlock = (event: React.FormEvent) => {
     event.preventDefault();
@@ -226,6 +273,7 @@ export default function App() {
           <button className={view === "today" ? "active" : ""} onClick={() => setView("today")}><CalendarDays size={19} /><span>مهام اليوم</span></button>
           <button className={view === "upcoming" ? "active" : ""} onClick={() => setView("upcoming")}><Clock3 size={19} /><span>المهام القادمة</span></button>
           <button className={view === "completed" ? "active" : ""} onClick={() => setView("completed")}><Sparkles size={19} /><span>الإنجازات</span></button>
+          <button className={chatOpen ? "active" : ""} onClick={() => setChatOpen(true)}><MessageCircle size={19} /><span>دردشة الفريق</span></button>
         </nav>
         <div className="sidebar-bottom">
           <div className="team-card">
@@ -304,6 +352,27 @@ export default function App() {
         </div>
       )}
       {toast && <div className="toast"><Check size={17} />{toast}</div>}
+      {chatOpen && (
+        <aside className="chat-panel">
+          <div className="chat-head">
+            <div><span>متصل بالفريق</span><h2>دردشة العمل</h2></div>
+            <button onClick={() => setChatOpen(false)}><X size={18} /></button>
+          </div>
+          <div className="chat-messages">
+            {chatMessages.map((item) => (
+              <article className={item.sender === name ? "mine" : ""} key={item.id}>
+                <div className="chat-avatar">{item.sender.charAt(0)}</div>
+                <div><strong>{item.sender}</strong><p>{item.message}</p></div>
+              </article>
+            ))}
+            {!chatMessages.length && <p className="chat-empty">ابدأ محادثة مع فريق العمل</p>}
+          </div>
+          <form className="chat-form" onSubmit={sendChatMessage}>
+            <input value={chatMessage} onChange={(event) => setChatMessage(event.target.value)} placeholder="اكتب رسالة..." />
+            <button type="submit"><ChevronLeft size={18} /></button>
+          </form>
+        </aside>
+      )}
     </main>
   );
 }

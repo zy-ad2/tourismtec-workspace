@@ -28,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis", "dmg"],
     "icon": [
       "icons/icon.png",
       "icons/icon.ico",
@@ -38,6 +38,9 @@
     "windows": {
       "wix": {
         "language": "ar-SA"
+      },
+      "nsis": {
+        "installMode": "currentUser"
       }
     },
     "macOS": {
